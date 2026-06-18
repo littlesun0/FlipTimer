@@ -80,3 +80,6 @@ di/          → Hilt 依赖注入模块
 ## 📝 许可证
 
 MIT License
+
+
+纯ai vibe coding项目
