@@ -6,7 +6,16 @@
       "Bash(curl -sL \"https://raw.githubusercontent.com/gradle/gradle/v8.5.0/gradlew.bat\" -o \"gradlew.bat\")",
       "Bash(./gradlew assembleDebug)",
       "Bash(git init *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m 'feat: FlipTimer v1.0 - 翻转计时器初始版本 *)",
+      "Bash(git tag *)",
+      "Bash(git config *)",
+      "Bash(./gradlew lint *)",
+      "Bash(./gradlew assembleDebug lint)",
+      "Bash(./gradlew clean *)",
+      "Bash(\"D:/BaiduSyncdisk/ALL IN AI/moyu/FlipTimer/app/build/outputs/apk/release/\")",
+      "Bash(./gradlew installDebug)",
+      "Bash(git commit -m 'feat: FlipTimer v2.0 - 极简主界面 + 历史记录 + 热点图 + 触感反馈 *)"
     ]
   }
 }

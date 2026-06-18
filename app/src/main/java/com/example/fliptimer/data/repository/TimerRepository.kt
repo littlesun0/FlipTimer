@@ -21,10 +21,16 @@ class TimerRepository @Inject constructor(
         return dao.insert(record)
     }
 
-    /** 完成记录：填写 endTime 和 durationMs */
+    /** 完成记录：填写 endTime 和 durationMs，不满 1 分钟则丢弃 */
     suspend fun finishRecord(endTime: Long) {
         val pending = dao.getPendingRecord() ?: return
         val durationMs = endTime - pending.startTime
+
+        // 计时不足 1 分钟，不保存记录
+        if (durationMs < 60_000) {
+            dao.delete(pending)
+            return
+        }
 
         val updated = pending.copy(
             endTime = endTime,

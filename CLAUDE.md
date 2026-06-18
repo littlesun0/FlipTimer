@@ -30,7 +30,8 @@ No test suite exists yet. To add tests, use `./gradlew test` for unit tests and 
 ## Tech Stack
 
 - **Language**: Kotlin 1.9.20, JVM target 17
-- **UI**: Jetpack Compose with Material3 (BOM 2023.10.01)
+- **Build**: Gradle 8.5, AGP 8.1.4
+- **UI**: Jetpack Compose with Material3 (BOM 2023.10.01), Compose Compiler 1.5.4
 - **DI**: Hilt 2.48.1 (kapt, not KSP)
 - **Database**: Room 2.6.0
 - **Async**: Kotlin Coroutines + Flow
@@ -70,6 +71,13 @@ di/          → Hilt modules (AppModule)
 ### Service ↔ ViewModel Communication
 
 The service exposes state via a static `companion object` (`TimerService.getInstanceState()`) rather than bound service or shared flows. The ViewModel polls this every second. This is a deliberate simplification — if you need real-time event passing, consider using the existing `_flipEvents: MutableSharedFlow` on the service.
+
+## Permissions
+
+The app requires four permissions for its core functionality:
+- `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` — 计时前台服务（Android 14+ 需声明类型）
+- `WAKE_LOCK` — 灭屏保持 CPU 运行
+- `POST_NOTIFICATIONS` — Android 13+ 通知权限（运行时申请）
 
 ## Key Implementation Details
 

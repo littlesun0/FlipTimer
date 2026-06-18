@@ -15,6 +15,9 @@ interface TimeRecordDao {
     @Update
     suspend fun update(record: TimeRecordEntity)
 
+    @androidx.room.Delete
+    suspend fun delete(record: TimeRecordEntity)
+
     @Query("SELECT * FROM time_record WHERE status = 'completed' OR status = 'interrupted' ORDER BY start_time DESC LIMIT :limit")
     fun getRecentRecords(limit: Int = 50): Flow<List<TimeRecordEntity>>
 
