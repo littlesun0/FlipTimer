@@ -60,4 +60,8 @@ class TimerRepository @Inject constructor(
     fun getCompletedCount(): Flow<Int> = dao.getCompletedCount()
 
     fun getTotalDurationMs(): Flow<Long> = dao.getTotalDurationMs()
+
+    /** 获取全部非 pending 记录（用于历史页） */
+    fun getAllRecordsForHistory(): Flow<List<TimeRecordEntity>> =
+        dao.getAllRecordsForHistory()
 }

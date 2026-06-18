@@ -4,8 +4,6 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fliptimer.data.db.TimeRecordEntity
-import com.example.fliptimer.data.repository.TimerRepository
 import com.example.fliptimer.service.TimerService
 import com.example.fliptimer.util.TimeFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,57 +14,33 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * 主界面 UI 状态（v2 极简版）。
+ */
 data class MainUiState(
     val isTiming: Boolean = false,
-    val elapsedMs: Long = 0,
-    val isServiceRunning: Boolean = false,
-    val recentRecords: List<TimeRecordEntity> = emptyList(),
-    val totalDurationMs: Long = 0,
-    val totalCount: Int = 0
+    val elapsedMs: Long = 0
 )
 
+/**
+ * 主界面 ViewModel。
+ *
+ * 职责：启动/维持前台 Service + 轮询计时状态。
+ * 统计数据、历史记录等由 HistoryViewModel 独立管理。
+ */
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    application: Application,
-    private val timerRepository: TimerRepository
+    application: Application
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
-        // 确保 Service 运行
         startAndBindService()
-
-        // 修复启动前未完成记录
-        viewModelScope.launch {
-            timerRepository.markPendingAsInterrupted(System.currentTimeMillis())
-        }
-
-        // 收集最近记录
-        viewModelScope.launch {
-            timerRepository.getRecentRecords(5).collect { records ->
-                _uiState.update { it.copy(recentRecords = records) }
-            }
-        }
-
-        // 收集统计数据
-        viewModelScope.launch {
-            timerRepository.getCompletedCount().collect { count ->
-                _uiState.update { it.copy(totalCount = count) }
-            }
-        }
-
-        viewModelScope.launch {
-            timerRepository.getTotalDurationMs().collect { total ->
-                _uiState.update { it.copy(totalDurationMs = total) }
-            }
-        }
     }
 
-    // ──────────────────────────────────────
-    // Service 绑定 + 状态轮询
-    // ──────────────────────────────────────
+    // ── Service 启动 + 状态轮询 ──
 
     private fun startAndBindService() {
         val intent = Intent(getApplication(), TimerService::class.java)
@@ -75,9 +49,7 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * 每 500ms 轮询 TimerService 的状态。
-     * 使用轮询而非绑定是因为 Hilt + ServiceConnection 在 Compose 中较复杂，
-     * 且我们的状态同步频率不高。
+     * 每秒轮询 TimerService 的状态。
      */
     private fun startStatusPolling() {
         viewModelScope.launch {
@@ -86,8 +58,7 @@ class MainViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isTiming = serviceState.isTiming,
-                        elapsedMs = serviceState.elapsedMs,
-                        isServiceRunning = serviceState.isRunning
+                        elapsedMs = serviceState.elapsedMs
                     )
                 }
                 kotlinx.coroutines.delay(1000)
@@ -95,13 +66,7 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    // ──────────────────────────────────────
-    // 格式化工具（委托给 TimeFormatter）
-    // ──────────────────────────────────────
+    // ── 格式化（委托给 TimeFormatter） ──
 
     fun formatDuration(ms: Long): String = TimeFormatter.formatDuration(ms)
-
-    fun formatRecordTime(timestamp: Long): String = TimeFormatter.formatRecordTime(timestamp)
-
-    fun formatTotalDuration(ms: Long): String = TimeFormatter.formatTotalDuration(ms)
 }

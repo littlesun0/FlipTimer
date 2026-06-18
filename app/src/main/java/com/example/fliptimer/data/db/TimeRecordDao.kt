@@ -29,4 +29,8 @@ interface TimeRecordDao {
 
     @Query("SELECT COALESCE(SUM(duration_ms), 0) FROM time_record WHERE status = 'completed'")
     fun getTotalDurationMs(): Flow<Long>
+
+    /** 获取全部已完成/中断记录（用于历史页列表 + 统计聚合） */
+    @Query("SELECT * FROM time_record WHERE status != 'pending' ORDER BY start_time DESC")
+    fun getAllRecordsForHistory(): Flow<List<TimeRecordEntity>>
 }

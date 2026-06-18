@@ -14,6 +14,7 @@ import com.example.fliptimer.MainActivity
 import com.example.fliptimer.R
 import com.example.fliptimer.data.repository.TimerRepository
 import com.example.fliptimer.domain.DeviceOrientation
+import com.example.fliptimer.domain.FeedbackManager
 import com.example.fliptimer.domain.OrientationDetector
 import com.example.fliptimer.domain.TimerManager
 import com.example.fliptimer.util.TimeFormatter
@@ -46,6 +47,7 @@ class TimerService : Service() {
     @Inject lateinit var orientationDetector: OrientationDetector
     @Inject lateinit var timerManager: TimerManager
     @Inject lateinit var timerRepository: TimerRepository
+    @Inject lateinit var feedbackManager: FeedbackManager
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -143,6 +145,7 @@ class TimerService : Service() {
                 updateNotification(isTiming = true)
                 startNotificationTick()
                 _serviceState.value = ServiceState(isRunning = true, isTiming = true, elapsedMs = 0)
+                feedbackManager.onTimerStart()
             }
         }
     }
@@ -160,6 +163,7 @@ class TimerService : Service() {
         notificationUpdateJob?.cancel()
         updateNotification(isTiming = false)
         _serviceState.value = ServiceState(isRunning = true, isTiming = false, elapsedMs = 0)
+        feedbackManager.onTimerStop()
     }
 
     // ──────────────────────────────────────
