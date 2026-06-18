@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">翻转计时</string>
+    <string name="status_idle">屏幕朝下开始计时</string>
+    <string name="status_timing">计时中…</string>
+    <string name="stop_timing">屏幕朝上停止计时</string>
+    <string name="notification_channel_name">计时服务</string>
+    <string name="notification_channel_desc">后台翻转计时通知</string>
+    <string name="notification_idle">翻转屏幕朝下开始计时</string>
+    <string name="notification_timing">⏱ 计时中</string>
+</resources>
