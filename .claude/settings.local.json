@@ -15,7 +15,11 @@
       "Bash(./gradlew clean *)",
       "Bash(\"D:/BaiduSyncdisk/ALL IN AI/moyu/FlipTimer/app/build/outputs/apk/release/\")",
       "Bash(./gradlew installDebug)",
-      "Bash(git commit -m 'feat: FlipTimer v2.0 - 极简主界面 + 历史记录 + 热点图 + 触感反馈 *)"
+      "Bash(git commit -m 'feat: FlipTimer v2.0 - 极简主界面 + 历史记录 + 热点图 + 触感反馈 *)",
+      "Bash(git commit *)",
+      "Bash(./gradlew assembleRelease)",
+      "Bash(keytool -genkey -v -keystore fliptimer.keystore -alias fliptimer -keyalg RSA -keysize 2048 -validity 10000 -storepass fliptimer123 -keypass fliptimer123 -dname \"CN=FlipTimer, OU=Dev, O=FlipTimer, L=Beijing, ST=Beijing, C=CN\")",
+      "Bash(keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk)"
     ]
   }
 }
