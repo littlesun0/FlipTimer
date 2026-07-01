@@ -40,15 +40,16 @@ class TimerManager @Inject constructor() {
         startTicking()
     }
 
-    fun stop(): Pair<Long, Long> {
+    fun stop(): Triple<Long, Long, Long> {
         tickJob?.cancel()
         tickJob = null
+        val durationMs = getCurrentElapsedMs()
         val endWallClock = System.currentTimeMillis()
         val recordId = activeRecordId
         activeRecordId = 0
         _state.value = TimerState.IDLE
         _elapsedMs.value = 0
-        return Pair(recordId, endWallClock)
+        return Triple(recordId, endWallClock, durationMs)
     }
 
     fun getCurrentElapsedMs(): Long {
@@ -59,6 +60,13 @@ class TimerManager @Inject constructor() {
     fun getActiveRecordId(): Long = activeRecordId
     fun getStartWallClock(): Long = startWallClockMs
     fun isRunning(): Boolean = _state.value == TimerState.RUNNING
+
+    /** 释放 CoroutineScope，防止协程泄漏。应在 Application 或 Service 销毁时调用。 */
+    fun destroy() {
+        tickJob?.cancel()
+        tickJob = null
+        scope.cancel()
+    }
 
     private fun startTicking() {
         tickJob?.cancel()

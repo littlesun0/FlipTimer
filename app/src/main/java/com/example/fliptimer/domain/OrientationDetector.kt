@@ -40,12 +40,16 @@ class OrientationDetector @Inject constructor(
     /** 低通滤波系数，值越小越平滑但响应越慢 */
     private val alpha = 0.2f
 
-    /** 当前滤波后的加速度值 */
+    /** 当前滤波后的加速度值（传感器线程写入，主线程读取，@Volatile 保证可见性） */
+    @Volatile
     private var filteredX = 0f
+    @Volatile
     private var filteredY = 0f
+    @Volatile
     private var filteredZ = 0f
 
-    /** 当前判定出的朝向 */
+    /** 当前判定出的朝向（传感器线程写入，主线程通过 getCurrentOrientation() 读取） */
+    @Volatile
     private var currentOrientation = DeviceOrientation.UNKNOWN
 
     /** 潜在新朝向 + 持续起始时间戳 */

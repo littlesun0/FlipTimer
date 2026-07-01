@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 /**
@@ -105,13 +106,20 @@ class TimerService : Service() {
 
         if (timerManager.isRunning()) {
             timerManager.stop()
-            runBlocking(Dispatchers.IO) {
-                timerRepository.markPendingAsInterrupted(System.currentTimeMillis())
+            try {
+                runBlocking(Dispatchers.IO) {
+                    withTimeout(500) {
+                        timerRepository.markPendingAsInterrupted(System.currentTimeMillis())
+                    }
+                }
+            } catch (_: Exception) {
+                // onDestroy 期间写库超时或失败，下次启动时扫描恢复
             }
         }
 
         releaseWakeLock()
         scope.cancel()
+        timerManager.destroy()
         super.onDestroy()
     }
 
@@ -153,11 +161,11 @@ class TimerService : Service() {
     private fun onFlipFaceUp() {
         if (!timerManager.isRunning()) return // 未在计时，忽略
 
-        val (_, endTime) = timerManager.stop()
+        val (_, endTime, durationMs) = timerManager.stop()
         releaseWakeLock()
 
         scope.launch(Dispatchers.IO) {
-            timerRepository.finishRecord(endTime)
+            timerRepository.finishRecord(endTime, durationMs)
         }
 
         notificationUpdateJob?.cancel()
@@ -191,7 +199,7 @@ class TimerService : Service() {
         )
 
         val stopIntent = PendingIntent.getService(
-            this, 0,
+            this, 1,
             Intent(this, TimerService::class.java).apply { action = ACTION_STOP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -223,12 +231,19 @@ class TimerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopIntent = PendingIntent.getService(
+            this, 1,
+            Intent(this, TimerService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
             .setSmallIcon(android.R.drawable.ic_menu_recent_history)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
+            .addAction(android.R.drawable.ic_media_pause, "停止服务", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
