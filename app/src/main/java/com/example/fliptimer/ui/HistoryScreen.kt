@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -306,10 +307,13 @@ private fun StatsSection(
         // 核心数字
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f)
+            ) {
                 AnimatedContent(
                     targetState = count,
                     transitionSpec = {
@@ -323,15 +327,17 @@ private fun StatsSection(
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
                         color = IOSColors.Label,
-                        fontFamily = FontFamily.Default
+                        fontFamily = FontFamily.Default,
+                        maxLines = 1
                     )
                 }
                 Text("完成次数", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
             }
 
-            Spacer(Modifier.width(48.dp))
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f)
+            ) {
                 AnimatedContent(
                     targetState = durationMs,
                     transitionSpec = {
@@ -345,7 +351,10 @@ private fun StatsSection(
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
                         color = IOSColors.Label,
-                        fontFamily = FontFamily.Default
+                        fontFamily = FontFamily.Default,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text("累计时长", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
