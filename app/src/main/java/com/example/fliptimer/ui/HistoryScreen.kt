@@ -304,15 +304,37 @@ private fun StatsSection(
         )
         Spacer(Modifier.height(16.dp))
 
-        // 核心数字
-        Row(
+        // 核心数字（上下双行，给累计时长足够宽度）
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f)
+            // 累计时长（大字，主视觉）
+            AnimatedContent(
+                targetState = durationMs,
+                transitionSpec = {
+                    (slideInVertically { it } + fadeIn()) togetherWith
+                        (slideOutVertically { -it } + fadeOut())
+                },
+                label = "duration"
+            ) { ms ->
+                Text(
+                    text = formatDuration(ms),
+                    fontSize = 56.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = IOSColors.Label,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+            Text("累计时长", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
+
+            Spacer(Modifier.height(20.dp))
+
+            // 完成次数（副信息，小字）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
                 AnimatedContent(
                     targetState = count,
@@ -323,50 +345,21 @@ private fun StatsSection(
                     label = "count"
                 ) { c ->
                     Text(
-                        text = "$c",
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = IOSColors.Label,
-                        fontFamily = FontFamily.Default,
-                        maxLines = 1
+                        text = "${c}次",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = IOSColors.SecondaryLabel
                     )
                 }
-                Text("完成次数", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f)
-            ) {
-                AnimatedContent(
-                    targetState = durationMs,
-                    transitionSpec = {
-                        (slideInVertically { it } + fadeIn()) togetherWith
-                            (slideOutVertically { -it } + fadeOut())
-                    },
-                    label = "duration"
-                ) { ms ->
+                if (interruptedCount > 0) {
+                    Spacer(Modifier.width(16.dp))
                     Text(
-                        text = formatDuration(ms),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = IOSColors.Label,
-                        fontFamily = FontFamily.Default,
-                        maxLines = 1
+                        text = "⚠ ${interruptedCount}次中断",
+                        fontSize = 14.sp,
+                        color = IOSColors.Red.copy(alpha = 0.7f)
                     )
                 }
-                Text("累计时长", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
             }
-        }
-
-        // 中断提示
-        if (interruptedCount > 0) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "$interruptedCount 次中断",
-                fontSize = 12.sp,
-                color = IOSColors.Red.copy(alpha = 0.7f)
-            )
         }
     }
 }
