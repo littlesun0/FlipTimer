@@ -257,7 +257,9 @@ object DateAggregator {
     }
 
     private fun getWeekIndex(current: Calendar, start: Calendar): Int {
-        val diffMs = current.timeInMillis - start.timeInMillis
-        return (diffMs / (7 * 24 * 60 * 60 * 1000L)).toInt()
+        // 使用日期差计算周索引，避免 DST 漂移
+        val startDay = start.get(Calendar.YEAR) * 366 + start.get(Calendar.DAY_OF_YEAR)
+        val curDay = current.get(Calendar.YEAR) * 366 + current.get(Calendar.DAY_OF_YEAR)
+        return ((curDay - startDay) / 7).coerceAtLeast(0)
     }
 }

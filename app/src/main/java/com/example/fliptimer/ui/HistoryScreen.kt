@@ -98,10 +98,8 @@ fun HistoryScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            return
-        }
-
-        LazyColumn(
+        } else {
+            LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
@@ -155,16 +153,17 @@ fun HistoryScreen(
             }
 
             // ── 日内分布图（选中热点图某天时显示）──
-            if (uiState.showHourly && uiState.selectedHeatmapDate != null) {
+            val selectedHeatmapDate = uiState.selectedHeatmapDate
+            if (uiState.showHourly && selectedHeatmapDate != null) {
                 item {
                     HourlyDistributionCard(
-                        dateLabel = viewModel.formatDateLabel(uiState.selectedHeatmapDate!!),
+                        dateLabel = viewModel.formatDateLabel(selectedHeatmapDate),
                         buckets = uiState.hourlyBuckets,
                         count = uiState.selectedHeatmapCount,
                         durationMs = uiState.selectedHeatmapDurationMs,
                         formatDuration = { viewModel.formatTotalDuration(it) },
                         formatHour = { viewModel.formatHourLabel(it) },
-                        onDismiss = { viewModel.selectHeatmapDate(uiState.selectedHeatmapDate!!) }
+                        onDismiss = { viewModel.selectHeatmapDate(selectedHeatmapDate) }
                     )
                 }
             }
@@ -172,8 +171,7 @@ fun HistoryScreen(
             // ── 近 7 天趋势 ──
             item {
                 WeeklyTrendCard(
-                    trends = uiState.dayTrend,
-                    formatDuration = { viewModel.formatTotalDuration(it) }
+                    trends = uiState.dayTrend
                 )
             }
 
@@ -205,6 +203,7 @@ fun HistoryScreen(
 
             item { Spacer(Modifier.height(24.dp)) }
         }
+        }  // else
     }
 
     if (showExportDialog) {
@@ -460,8 +459,7 @@ private fun HourlyDistributionCard(
 
 @Composable
 private fun WeeklyTrendCard(
-    trends: List<DayTrend>,
-    @Suppress("UNUSED_PARAMETER") formatDuration: (Long) -> String
+    trends: List<DayTrend>
 ) {
     val maxMs = trends.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
 

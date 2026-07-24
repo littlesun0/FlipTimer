@@ -83,8 +83,7 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch {
             timerRepository.getAllRecordsForHistory().collect { records ->
                 allRecords = records
-                val completed = records.filter { it.status == "completed" }
-                allDailySummaries = DateAggregator.aggregateByDate(completed)
+                allDailySummaries = DateAggregator.aggregateByDate(records)
                 refreshAll()
             }
         }

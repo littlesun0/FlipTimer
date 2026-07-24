@@ -3,11 +3,9 @@ package com.example.fliptimer.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /** iOS 系统风格色板 */
-@Immutable
 object IOSColors {
     val Blue = Color(0xFF007AFF)           // iOS 系统蓝（主色/强调色）
     val Green = Color(0xFF34C759)          // iOS 系统绿（成功/计时）
