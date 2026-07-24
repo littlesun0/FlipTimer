@@ -42,11 +42,12 @@ No test suite exists yet. To add tests, use `./gradlew test` for unit tests and 
 The app follows a layered architecture with Hilt wiring everything together:
 
 ```
-ui/          → Compose UI + ViewModel (MainScreen, MainViewModel)
+ui/          → Compose UI + ViewModel (MainScreen, HistoryScreen, MainViewModel, HistoryViewModel)
 service/     → Foreground service (TimerService) — the core runtime
-domain/      → Business logic (TimerManager, OrientationDetector)
+domain/      → Business logic (TimerManager, OrientationDetector, FeedbackManager)
 data/        → Room database + repository (AppDatabase, TimerRepository)
 di/          → Hilt modules (AppModule)
+util/        → TimeFormatter, DateAggregator, SvgExporter, CsvExporter
 ```
 
 ### Key Data Flow
@@ -84,7 +85,18 @@ The app requires four permissions for its core functionality:
 - **WakeLock**: TimerService acquires a `PARTIAL_WAKE_LOCK` with a 4-hour timeout when timing starts, releases on stop. The tag is `"FlipTimer:WakeLock"`.
 - **Notification**: Uses `IMPORTANCE_LOW` channel. The notification shows elapsed time (updated every second) and includes a "停止服务" action button.
 - **Database**: Single table `time_record` in `flip_timer.db`, version 1, no migrations yet.
-- **Theme**: Light-only color scheme defined in `ui/theme/Theme.kt`. Primary color is `#1565C0` (blue).
+- **Theme**: iOS-style color palette (`IOSColors` object) — primary blue `#007AFF`, background `#F2F2F7`, red `#FF3B30`, green `#34C759`.
+- **Pocket protection**: `OrientationDetector` applies two constraints before emitting `FACE_DOWN`:
+  1. XY plane magnitude must be < 3.5 m/s² (phone must be roughly horizontal, not sideways in pocket)
+  2. `FACE_DOWN` must transition from `FACE_UP` or `UNKNOWN` state (no random pocket triggers)
+- **History screen UI (v3.1)**: iOS design language with:
+  - `SegmentedControl` (今天/本周/本月) — `PeriodTab` enum
+  - Stats section: stacked layout — 56sp duration (monospace, full-width) + 18sp count/interrupt row
+  - Hourly distribution: 24-bar chart (`HourlyBucket`) shown when a heatmap day is selected
+  - Weekly trend: 7-day mini bar chart (`DayTrend`)
+  - Heatmap: 12-week grid with iOS green gradient (`Heat0..Heat4`)
+  - Record list: iOS Inset Grouped style (rounded cards, 0.5dp dividers, circular icons)
+- **Data aggregation**: `DateAggregator` (object/singleton) provides `aggregateByDate`, `aggregateByHour`, `generateDayTrend`, `generateHeatmap`, `filterByPeriod`, `getPeriodStats` — all computed in Kotlin from raw Room records.
 
 ## Conventions
 
