@@ -324,7 +324,7 @@ private fun StatsSection(
                 ) { c ->
                     Text(
                         text = "$c",
-                        fontSize = 48.sp,
+                        fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
                         color = IOSColors.Label,
                         fontFamily = FontFamily.Default,
@@ -348,13 +348,11 @@ private fun StatsSection(
                 ) { ms ->
                     Text(
                         text = formatDuration(ms),
-                        fontSize = 48.sp,
+                        fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                         color = IOSColors.Label,
                         fontFamily = FontFamily.Default,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
                 Text("累计时长", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
