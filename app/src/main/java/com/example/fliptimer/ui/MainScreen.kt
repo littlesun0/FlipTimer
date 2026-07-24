@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.fliptimer.ui.theme.IOSColors
 import kotlinx.coroutines.launch
 
 /**
@@ -82,7 +83,7 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
             }
         }
 
-        // ── 页面指示器 ──
+        // ── 页面指示器（iOS 风格）──
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -90,7 +91,6 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 圆点指示器
             repeat(2) { index ->
                 val isActive = pagerState.currentPage == index
                 Box(
@@ -99,28 +99,11 @@ fun MainScreen(viewModel: MainViewModel = hiltViewModel()) {
                         .size(if (isActive) 8.dp else 6.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isActive) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                            if (isActive) IOSColors.Blue
+                            else IOSColors.Separator
                         )
                 )
             }
-
-            // 滑动提示箭头（页面 0 时左箭头亮，页面 1 时右箭头亮）
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "‹",
-                fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = if (pagerState.currentPage == 0) 0.3f else 0.12f
-                )
-            )
-            Text(
-                text = "›",
-                fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = if (pagerState.currentPage == 1) 0.3f else 0.12f
-                )
-            )
         }
     }
 }
@@ -142,9 +125,7 @@ private fun TimerPage(
         AnimatedContent(
             targetState = isTiming,
             transitionSpec = {
-                (fadeIn() togetherWith fadeOut()).apply {
-                    // 等待态和计时态之间的过渡时长
-                }
+                (fadeIn() togetherWith fadeOut()).apply { }
             },
             label = "timer"
         ) { timing ->
@@ -157,8 +138,8 @@ private fun TimerPage(
                     modifier = Modifier
                         .size(56.dp)
                         .alpha(if (timing) 1f else 0.4f),
-                    tint = if (timing) MaterialTheme.colorScheme.primary
-                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    tint = if (timing) IOSColors.Blue
+                           else IOSColors.TertiaryLabel
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -169,8 +150,8 @@ private fun TimerPage(
                     fontSize = if (timing) 64.sp else 48.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    color = if (timing) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                    color = if (timing) IOSColors.Blue
+                            else IOSColors.TertiaryLabel,
                     textAlign = TextAlign.Center
                 )
             }

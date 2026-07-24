@@ -28,7 +28,9 @@ enum class DeviceOrientation {
  * 判定逻辑：
  * - Z 轴重力分量 > +7.0 m/s² 且持续 > 500ms → FACE_UP
  * - Z 轴重力分量 < -7.0 m/s² 且持续 > 500ms → FACE_DOWN
+ * - XY 平面合加速度 < 3.5 m/s²（手机必须接近水平，过滤口袋里侧放/斜放）
  * - 两次翻转之间至少间隔 1.5 秒防抖
+ * - 翻转朝下前必须处于 FACE_UP 状态（防止口袋里 UNKNOWN → FACE_DOWN 误触发）
  */
 @Singleton
 class OrientationDetector @Inject constructor(
@@ -61,6 +63,9 @@ class OrientationDetector @Inject constructor(
 
     /** 屏幕朝下/朝上的 Z 轴阈值 (m/s²) */
     private val thresholdZ = 7.0f
+
+    /** XY 平面合加速度阈值：手机必须接近水平才允许触发（防口袋误触） */
+    private val thresholdXY = 3.5f
 
     /** 翻转确认持续时间 (ms) */
     private val confirmDurationMs = 500L
@@ -104,10 +109,15 @@ class OrientationDetector @Inject constructor(
                 // 归一化 Z 分量（排除运动加速度影响）
                 val normalizedZ = if (magnitude > 0) filteredZ / magnitude * SensorManager.GRAVITY_EARTH else filteredZ
 
+                // XY 平面合加速度（低通滤波后的值）
+                val xyMagnitude = sqrt(filteredX * filteredX + filteredY * filteredY)
+
                 // 判断当前潜在朝向
+                // FACE_DOWN 时额外要求 XY 平面合加速度小（手机接近水平，非口袋侧放）
                 val potential = when {
                     normalizedZ > thresholdZ -> DeviceOrientation.FACE_UP
-                    normalizedZ < -thresholdZ -> DeviceOrientation.FACE_DOWN
+                    normalizedZ < -thresholdZ && xyMagnitude < thresholdXY -> DeviceOrientation.FACE_DOWN
+                    normalizedZ < -thresholdZ -> DeviceOrientation.UNKNOWN  // Z 轴满足但 XY 大，可能是侧放
                     else -> DeviceOrientation.UNKNOWN
                 }
 
@@ -118,9 +128,20 @@ class OrientationDetector @Inject constructor(
                     if (now - pendingSince >= confirmDurationMs && potential != currentOrientation) {
                         // 防抖检查
                         if (now - lastFlipTime >= debounceMs) {
-                            currentOrientation = potential
-                            lastFlipTime = now
-                            trySend(currentOrientation)
+                            // 额外防护：FACE_DOWN 必须从 FACE_UP 转来（防口袋误触）
+                            // 首次启动（UNKNOWN）允许任意方向
+                            val allowTransition = when (potential) {
+                                DeviceOrientation.FACE_DOWN ->
+                                    currentOrientation == DeviceOrientation.FACE_UP ||
+                                    currentOrientation == DeviceOrientation.UNKNOWN
+                                DeviceOrientation.FACE_UP -> true
+                                else -> false
+                            }
+                            if (allowTransition) {
+                                currentOrientation = potential
+                                lastFlipTime = now
+                                trySend(currentOrientation)
+                            }
                         }
                         pendingOrientation = null
                     }

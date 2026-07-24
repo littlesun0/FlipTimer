@@ -30,6 +30,26 @@ data class HeatmapCell(
 )
 
 /**
+ * 小时分布数据（日内分布柱状图用）
+ */
+data class HourlyBucket(
+    val hour: Int,           // 0~23
+    val totalMs: Long,
+    val count: Int
+)
+
+/**
+ * 每周每日汇总（近7天趋势图用）
+ */
+data class DayTrend(
+    val date: String,        // "yyyy-MM-dd"
+    val dayLabel: String,    // "一" "二" ... "日" "今"
+    val totalMs: Long,
+    val count: Int,
+    val isToday: Boolean
+)
+
+/**
  * 工具类：日期分组聚合 + 热点图数据生成。
  *
  * 所有计算在 Kotlin 端完成，Room 只负责返回原始记录数据。
@@ -136,6 +156,92 @@ object DateAggregator {
     ): DailySummary {
         return dailySummaries.find { it.date == date }
             ?: DailySummary(date, getDayOfWeek(date), 0, 0, 0)
+    }
+
+    // ── 日内小时分布 ──
+
+    /**
+     * 将某天的记录按小时聚合，返回 24 个 HourlyBucket（0~23）。
+     * 每条记录的时长分配到它开始的小时桶里。
+     */
+    fun aggregateByHour(records: List<TimeRecordEntity>): List<HourlyBucket> {
+        val buckets = (0..23).map { HourlyBucket(it, 0L, 0) }.toMutableList()
+        records.filter { it.status == "completed" }.forEach { r ->
+            val cal = Calendar.getInstance().apply { timeInMillis = r.startTime }
+            val hour = cal.get(Calendar.HOUR_OF_DAY)
+            buckets[hour] = buckets[hour].let {
+                it.copy(totalMs = it.totalMs + r.durationMs, count = it.count + 1)
+            }
+        }
+        return buckets
+    }
+
+    // ── 近 7 天趋势 ──
+
+    private val dayLabels = arrayOf("日", "一", "二", "三", "四", "五", "六")
+
+    /**
+     * 生成近 7 天的趋势数据（今天 + 前 6 天）。
+     */
+    fun generateDayTrend(dailySummaries: List<DailySummary>): List<DayTrend> {
+        val today = Calendar.getInstance()
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val result = mutableListOf<DayTrend>()
+
+        for (i in 6 downTo 0) {
+            val cal = today.clone() as Calendar
+            cal.add(Calendar.DAY_OF_MONTH, -i)
+            val dateStr = fmt.format(cal.time)
+            val summary = dailySummaries.find { it.date == dateStr }
+            val isToday = (i == 0)
+            val label = if (isToday) "今" else dayLabels[cal.get(Calendar.DAY_OF_WEEK) - 1]
+            result.add(
+                DayTrend(
+                    date = dateStr,
+                    dayLabel = label,
+                    totalMs = summary?.totalMs ?: 0,
+                    count = summary?.count ?: 0,
+                    isToday = isToday
+                )
+            )
+        }
+        return result
+    }
+
+    // ── 时间段过滤 ──
+
+    enum class TimePeriod { TODAY, THIS_WEEK, THIS_MONTH }
+
+    /**
+     * 根据时间段筛选记录，返回该时间段的完成记录。
+     */
+    fun filterByPeriod(
+        records: List<TimeRecordEntity>,
+        period: TimePeriod
+    ): List<TimeRecordEntity> {
+        val today = Calendar.getInstance()
+        val start = when (period) {
+            TimePeriod.TODAY -> today.clone() as Calendar
+            TimePeriod.THIS_WEEK -> (today.clone() as Calendar).apply {
+                set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            }
+            TimePeriod.THIS_MONTH -> (today.clone() as Calendar).apply {
+                set(Calendar.DAY_OF_MONTH, 1)
+            }
+        }
+        start.set(Calendar.HOUR_OF_DAY, 0)
+        start.set(Calendar.MINUTE, 0)
+        start.set(Calendar.SECOND, 0)
+        start.set(Calendar.MILLISECOND, 0)
+        val startMs = start.timeInMillis
+        return records.filter { it.startTime >= startMs }
+    }
+
+    /** 获取某时间段的统计（完成次数 + 累计时长 + 中断次数） */
+    fun getPeriodStats(records: List<TimeRecordEntity>): Triple<Int, Long, Int> {
+        val completed = records.filter { it.status == "completed" }
+        val interrupted = records.count { it.status == "interrupted" }
+        return Triple(completed.size, completed.sumOf { it.durationMs }, interrupted)
     }
 
     // ── 内部工具 ──

@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -65,7 +66,7 @@ class TimerManager @Inject constructor() {
     fun destroy() {
         tickJob?.cancel()
         tickJob = null
-        scope.cancel()
+        scope.coroutineContext.cancel()
     }
 
     private fun startTicking() {

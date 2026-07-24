@@ -9,9 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.fliptimer.data.db.TimeRecordEntity
 import com.example.fliptimer.data.repository.TimerRepository
 import com.example.fliptimer.util.CsvExporter
-import com.example.fliptimer.util.DailySummary
 import com.example.fliptimer.util.DateAggregator
+import com.example.fliptimer.util.DayTrend
 import com.example.fliptimer.util.HeatmapCell
+import com.example.fliptimer.util.HourlyBucket
 import com.example.fliptimer.util.SvgExporter
 import com.example.fliptimer.util.TimeFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,28 +29,42 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
+ * 分段时间段
+ */
+enum class PeriodTab { TODAY, WEEK, MONTH }
+
+/**
  * 历史页 UI 状态
  */
 data class HistoryUiState(
     val isLoading: Boolean = true,
-    /** 全部 completed 记录数 */
-    val totalCount: Int = 0,
-    /** 全部 completed 总时长 */
-    val totalDurationMs: Long = 0,
-    /** 当前选中的日期（null = 今天） */
-    val selectedDate: String? = null,
-    /** 选中日期的完成次数 */
-    val selectedCount: Int = 0,
-    /** 选中日期的累计时长 */
-    val selectedDurationMs: Long = 0,
-    /** 选中日期的中断次数 */
-    val selectedInterruptedCount: Int = 0,
-    /** 12 周热点图数据 */
+
+    // 分段选择器
+    val selectedPeriod: PeriodTab = PeriodTab.TODAY,
+
+    // 当前选中时间段的统计
+    val periodCount: Int = 0,
+    val periodDurationMs: Long = 0,
+    val periodInterruptedCount: Int = 0,
+    val periodLabel: String = "",  // "今天" / "本周" / "本月"
+
+    // 热力图选中日期（null = 跟随分段选择器）
+    val selectedHeatmapDate: String? = null,
+    val selectedHeatmapCount: Int = 0,
+    val selectedHeatmapDurationMs: Long = 0,
+
+    // 日内小时分布（选中某天后显示）
+    val hourlyBuckets: List<HourlyBucket> = emptyList(),
+    val showHourly: Boolean = false,
+
+    // 近 7 天趋势
+    val dayTrend: List<DayTrend> = emptyList(),
+
+    // 12 周热点图
     val heatmapCells: List<HeatmapCell> = emptyList(),
-    /** 按日期分组的记录（date → records） */
-    val groupedRecords: Map<String, List<TimeRecordEntity>> = emptyMap(),
-    /** 全部每日汇总（内部计算用） */
-    val allDailySummaries: List<DailySummary> = emptyList()
+
+    // 按日期分组的记录
+    val groupedRecords: Map<String, List<TimeRecordEntity>> = emptyMap()
 )
 
 @HiltViewModel
@@ -61,84 +76,113 @@ class HistoryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
 
-    /** 内存中保留全量记录，供导出使用 */
     private var allRecords: List<TimeRecordEntity> = emptyList()
+    private var allDailySummaries = emptyList<com.example.fliptimer.util.DailySummary>()
 
     init {
         viewModelScope.launch {
             timerRepository.getAllRecordsForHistory().collect { records ->
                 allRecords = records
-
                 val completed = records.filter { it.status == "completed" }
-                val dailySummaries = DateAggregator.aggregateByDate(completed)
-                val heatmapCells = DateAggregator.generateHeatmap(dailySummaries)
-                val grouped = records
-                    .groupBy { DateAggregator.formatDate(it.startTime) }
-                    .toSortedMap(compareByDescending { it })
-
-                val today = DateAggregator.formatDate(System.currentTimeMillis())
-                val todaySummary =
-                    DateAggregator.getSummaryForDate(dailySummaries, today)
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        totalCount = completed.size,
-                        totalDurationMs = completed.sumOf { r -> r.durationMs },
-                        selectedDate = null,
-                        selectedCount = todaySummary.count,
-                        selectedDurationMs = todaySummary.totalMs,
-                        selectedInterruptedCount = todaySummary.interruptedCount,
-                        heatmapCells = heatmapCells,
-                        groupedRecords = grouped,
-                        allDailySummaries = dailySummaries
-                    )
-                }
+                allDailySummaries = DateAggregator.aggregateByDate(completed)
+                refreshAll()
             }
         }
     }
 
-    // ── 日期选择 ──
+    // ── 分段选择器 ──
 
-    /**
-     * 选中一个日期（热点图点击）。
-     * @param date 日期字符串 "yyyy-MM-dd"，null 表示回到今天
-     */
-    fun selectDate(date: String?) {
-        if (date == null) {
-            selectToday()
+    fun selectPeriod(period: PeriodTab) {
+        _uiState.update { it.copy(selectedHeatmapDate = null, showHourly = false) }
+        _uiState.update { it.copy(selectedPeriod = period) }
+        refreshAll()
+    }
+
+    // ── 热力图点击 ──
+
+    fun selectHeatmapDate(date: String) {
+        val state = _uiState.value
+        if (date == state.selectedHeatmapDate) {
+            // 取消选中
+            _uiState.update { it.copy(selectedHeatmapDate = null, showHourly = false) }
+            refreshAll()
             return
         }
-        // 点击已选中日期 → 取消选中（回到今天）
-        if (date == _uiState.value.selectedDate) {
-            selectToday()
-            return
-        }
-        val summary = DateAggregator.getSummaryForDate(
-            _uiState.value.allDailySummaries, date
-        )
+        val completed = allRecords.filter { it.status == "completed" && DateAggregator.formatDate(it.startTime) == date }
+        val hourly = DateAggregator.aggregateByHour(allRecords.filter { DateAggregator.formatDate(it.startTime) == date })
         _uiState.update {
             it.copy(
-                selectedDate = date,
-                selectedCount = summary.count,
-                selectedDurationMs = summary.totalMs,
-                selectedInterruptedCount = summary.interruptedCount
+                selectedHeatmapDate = date,
+                selectedHeatmapCount = completed.size,
+                selectedHeatmapDurationMs = completed.sumOf { r -> r.durationMs },
+                hourlyBuckets = hourly,
+                showHourly = true
             )
         }
     }
 
-    /** 回到今天的统计 */
-    fun selectToday() {
-        val today = DateAggregator.formatDate(System.currentTimeMillis())
-        val summary = DateAggregator.getSummaryForDate(
-            _uiState.value.allDailySummaries, today
-        )
+    // ── 刷新全部数据 ──
+
+    private fun refreshAll() {
+        val state = _uiState.value
+        val period = state.selectedPeriod
+
+        // 1. 分段统计
+        val timePeriod = when (period) {
+            PeriodTab.TODAY -> DateAggregator.TimePeriod.TODAY
+            PeriodTab.WEEK -> DateAggregator.TimePeriod.THIS_WEEK
+            PeriodTab.MONTH -> DateAggregator.TimePeriod.THIS_MONTH
+        }
+        val periodRecords = DateAggregator.filterByPeriod(allRecords, timePeriod)
+        val (count, durationMs, interrupted) = DateAggregator.getPeriodStats(periodRecords)
+        val periodLabel = when (period) {
+            PeriodTab.TODAY -> "今天"
+            PeriodTab.WEEK -> "本周"
+            PeriodTab.MONTH -> "本月"
+        }
+
+        // 2. 近 7 天趋势（本周/本月时显示）
+        val trend = DateAggregator.generateDayTrend(allDailySummaries)
+
+        // 3. 热力图
+        val heatmapCells = DateAggregator.generateHeatmap(allDailySummaries)
+
+        // 4. 按日期分组（倒序）
+        val grouped = allRecords
+            .groupBy { DateAggregator.formatDate(it.startTime) }
+            .toSortedMap(compareByDescending { it })
+
+        // 5. 日内分布（有选中日期时）
+        val selectedDate = state.selectedHeatmapDate
+        val hourly = if (selectedDate != null) {
+            DateAggregator.aggregateByHour(allRecords.filter { DateAggregator.formatDate(it.startTime) == selectedDate })
+        } else emptyList()
+
+        val selCount: Int
+        val selDuration: Long
+        if (selectedDate != null) {
+            val completed = allRecords.filter { it.status == "completed" && DateAggregator.formatDate(it.startTime) == selectedDate }
+            selCount = completed.size
+            selDuration = completed.sumOf { r -> r.durationMs }
+        } else {
+            selCount = 0
+            selDuration = 0
+        }
+
         _uiState.update {
             it.copy(
-                selectedDate = null,
-                selectedCount = summary.count,
-                selectedDurationMs = summary.totalMs,
-                selectedInterruptedCount = summary.interruptedCount
+                isLoading = false,
+                periodCount = count,
+                periodDurationMs = durationMs,
+                periodInterruptedCount = interrupted,
+                periodLabel = periodLabel,
+                selectedHeatmapCount = selCount,
+                selectedHeatmapDurationMs = selDuration,
+                hourlyBuckets = hourly,
+                showHourly = selectedDate != null,
+                dayTrend = trend,
+                heatmapCells = heatmapCells,
+                groupedRecords = grouped
             )
         }
     }
@@ -148,13 +192,10 @@ class HistoryViewModel @Inject constructor(
     fun formatDuration(ms: Long): String = TimeFormatter.formatDuration(ms)
     fun formatTotalDuration(ms: Long): String = TimeFormatter.formatTotalDuration(ms)
 
-    /** "HH:mm" */
     fun formatTimeOnly(timestamp: Long): String {
-        val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-        return sdf.format(Date(timestamp))
+        return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
     }
 
-    /** 日期标题："今天 6月18日 周三" 或 "6月17日 周二" */
     fun formatDateLabel(dateStr: String): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val date = sdf.parse(dateStr) ?: return dateStr
@@ -178,24 +219,35 @@ class HistoryViewModel @Inject constructor(
         return "$prefix${month}月${day}日 $dow"
     }
 
+    /** 用于统计卡片的日期标签：短格式 */
+    fun formatPeriodDateLabel(): String {
+        val state = _uiState.value
+        return when (state.selectedPeriod) {
+            PeriodTab.TODAY -> {
+                val cal = Calendar.getInstance()
+                "${cal.get(Calendar.MONTH) + 1}月${cal.get(Calendar.DAY_OF_MONTH)}日"
+            }
+            PeriodTab.WEEK -> "本周"
+            PeriodTab.MONTH -> "${Calendar.getInstance().get(Calendar.MONTH) + 1}月"
+        }
+    }
+
+    fun formatHourLabel(hour: Int): String = String.format("%02d", hour)
+
     // ── 导出 ──
 
     fun exportHeatmapSvg(context: Context): File? {
         val state = _uiState.value
         val cells = state.heatmapCells
         if (cells.isEmpty()) return null
-
         val firstDate = cells.firstOrNull()?.date ?: ""
         val lastDate = cells.lastOrNull()?.date ?: ""
-        val dataRange = "$firstDate ~ $lastDate"
-
         val svg = SvgExporter.generateHeatmapCard(
             cells = cells,
-            totalCount = state.totalCount,
-            totalDurationMs = state.totalDurationMs,
-            dataRange = dataRange
+            totalCount = state.periodCount,
+            totalDurationMs = state.periodDurationMs,
+            dataRange = "$firstDate ~ $lastDate"
         )
-
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val dir = File(context.cacheDir, "export")
         dir.mkdirs()
@@ -207,7 +259,6 @@ class HistoryViewModel @Inject constructor(
     fun exportCsv(context: Context): File? {
         val records = allRecords.filter { it.status != "pending" }
         if (records.isEmpty()) return null
-
         val csv = CsvExporter.exportAllRecords(records)
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val dir = File(context.cacheDir, "export")
@@ -219,18 +270,14 @@ class HistoryViewModel @Inject constructor(
 
     fun exportSingleDaySvg(context: Context): File? {
         val state = _uiState.value
-        val selectedDate = state.selectedDate ?: return null
-        val records = allRecords.filter {
-            DateAggregator.formatDate(it.startTime) == selectedDate
-        }
-
+        val selectedDate = state.selectedHeatmapDate ?: return null
+        val records = allRecords.filter { DateAggregator.formatDate(it.startTime) == selectedDate }
         val svg = SvgExporter.generateSingleDayCard(
             dateStr = selectedDate,
             records = records,
-            totalMs = state.selectedDurationMs,
-            count = state.selectedCount
+            totalMs = state.selectedHeatmapDurationMs,
+            count = state.selectedHeatmapCount
         )
-
         val dir = File(context.cacheDir, "export")
         dir.mkdirs()
         val file = File(dir, "FlipTimer_${selectedDate}.svg")
@@ -238,13 +285,8 @@ class HistoryViewModel @Inject constructor(
         return file
     }
 
-    /** 调起系统分享 */
     fun shareFile(context: Context, file: File, mimeType: String) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
