@@ -29,15 +29,18 @@ object TimeFormatter {
     }
 
     /**
-     * 将毫秒格式化为中文可读时长（如 "25分钟"、"2小时30分钟"）
+     * 将毫秒格式化为中文可读时长（如 "25分钟"、"2小时30分钟"、"8小时"）
+     * 为 0 的部分省略，让统计卡片上的文案更简洁。
      */
     fun formatTotalDuration(ms: Long): String {
         val totalMinutes = ms / 60000
-        return if (totalMinutes < 60) "${totalMinutes}分钟"
-        else {
-            val hours = totalMinutes / 60
-            val mins = totalMinutes % 60
-            "${hours}小时${mins}分钟"
+        return when {
+            totalMinutes < 60 -> "${totalMinutes}分钟"
+            else -> {
+                val hours = totalMinutes / 60
+                val mins = totalMinutes % 60
+                if (mins == 0L) "${hours}小时" else "${hours}小时${mins}分钟"
+            }
         }
     }
 }

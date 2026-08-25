@@ -12,11 +12,13 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.example.fliptimer.MainActivity
 import com.example.fliptimer.R
+import com.example.fliptimer.data.repository.ModeRepository
 import com.example.fliptimer.data.repository.TimerRepository
 import com.example.fliptimer.domain.DeviceOrientation
 import com.example.fliptimer.domain.FeedbackManager
 import com.example.fliptimer.domain.OrientationDetector
 import com.example.fliptimer.domain.TimerManager
+import com.example.fliptimer.domain.TimerMode
 import com.example.fliptimer.util.TimeFormatter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -49,11 +51,13 @@ class TimerService : Service() {
     @Inject lateinit var timerManager: TimerManager
     @Inject lateinit var timerRepository: TimerRepository
     @Inject lateinit var feedbackManager: FeedbackManager
+    @Inject lateinit var modeRepository: ModeRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wakeLock: PowerManager.WakeLock? = null
     private var orientationJob: Job? = null
     private var notificationUpdateJob: Job? = null
+    private var modeJob: Job? = null
 
     private val _serviceState = MutableStateFlow(ServiceState())
     val serviceState = _serviceState.asStateFlow()
@@ -62,6 +66,8 @@ class TimerService : Service() {
         const val CHANNEL_ID = "flip_timer_channel"
         const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "com.example.fliptimer.STOP_SERVICE"
+        const val ACTION_MANUAL_START = "com.example.fliptimer.MANUAL_START"
+        const val ACTION_MANUAL_STOP = "com.example.fliptimer.MANUAL_STOP"
 
         /** 判断 Service 是否正在运行 */
         var isServiceRunning = false
@@ -79,19 +85,30 @@ class TimerService : Service() {
         isServiceRunning = true
         runningInstance = this
         createNotificationChannel()
+        observeMode()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_MANUAL_START -> {
+                manualStart()
+                return START_STICKY
+            }
+            ACTION_MANUAL_STOP -> {
+                manualStop()
+                return START_STICKY
+            }
         }
 
         val notification = buildNotification(false)
         startForeground(NOTIFICATION_ID, notification)
 
-        startOrientationMonitoring()
+        syncMonitoringWithMode()
 
         return START_STICKY
     }
@@ -103,6 +120,7 @@ class TimerService : Service() {
         runningInstance = null
         orientationJob?.cancel()
         notificationUpdateJob?.cancel()
+        modeJob?.cancel()
 
         if (timerManager.isRunning()) {
             timerManager.stop()
@@ -121,6 +139,49 @@ class TimerService : Service() {
         scope.cancel()
         timerManager.destroy()
         super.onDestroy()
+    }
+
+    // ──────────────────────────────────────
+    // 模式管理（自动 / 手动）
+    // ──────────────────────────────────────
+
+    /**
+     * 监听模式变化：切换模式时若正在计时则停止当前计时，并同步传感器监听状态。
+     */
+    private fun observeMode() {
+        modeJob?.cancel()
+        modeJob = scope.launch(Dispatchers.Main) {
+            var lastMode: TimerMode? = null
+            modeRepository.mode.collect { mode ->
+                val previous = lastMode
+                lastMode = mode
+                // 切换模式时，若有进行中的计时则先结束（保证状态一致）
+                if (previous != null && previous != mode) {
+                    onFlipFaceUp()
+                }
+                syncMonitoringWithMode()
+            }
+        }
+    }
+
+    /** 根据当前模式决定是否启动传感器监听（自动=监听，手动=关闭以省电并避免误触发） */
+    private fun syncMonitoringWithMode() {
+        if (modeRepository.mode.value == TimerMode.AUTO) {
+            startOrientationMonitoring()
+        } else {
+            orientationJob?.cancel()
+            orientationJob = null
+        }
+    }
+
+    /** 手动模式：界面按钮触发开始计时 */
+    private fun manualStart() {
+        onFlipFaceDown()
+    }
+
+    /** 手动模式：界面按钮触发停止计时 */
+    private fun manualStop() {
+        onFlipFaceUp()
     }
 
     // ──────────────────────────────────────

@@ -290,26 +290,28 @@ private fun StatsSection(
     interruptedCount: Int,
     formatDuration: (Long) -> String
 ) {
-    Column(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = IOSColors.Card)
     ) {
-        // 副标题
-        Text(
-            text = "$periodLabel · $dateLabel",
-            fontSize = 14.sp,
-            color = IOSColors.SecondaryLabel
-        )
-        Spacer(Modifier.height(16.dp))
-
-        // 核心数字（上下双行，给累计时长足够宽度）
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 累计时长（大字，主视觉）
+            // 副标题
+            Text(
+                text = "$periodLabel · $dateLabel",
+                fontSize = 14.sp,
+                color = IOSColors.SecondaryLabel
+            )
+            Spacer(Modifier.height(20.dp))
+
+            // 累计时长（大字，主视觉；AutoFitText 保证长文本完整显示）
             AnimatedContent(
                 targetState = durationMs,
                 transitionSpec = {
@@ -318,15 +320,17 @@ private fun StatsSection(
                 },
                 label = "duration"
             ) { ms ->
-                Text(
+                AutoFitText(
                     text = formatDuration(ms),
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxFontSize = 56.sp,
+                    minFontSize = 22.sp,
                     color = IOSColors.Label,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
                 )
             }
+            Spacer(Modifier.height(4.dp))
             Text("累计时长", fontSize = 12.sp, color = IOSColors.TertiaryLabel)
 
             Spacer(Modifier.height(20.dp))
